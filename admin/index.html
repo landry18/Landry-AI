@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Landry AI — Admin</title>
+<link rel="icon" href="/icon.svg">
+<style>
+  :root{
+    --bg:#07090f; --panel:#10131c; --panel2:#151826; --panel3:#1b1f30;
+    --line:#242938; --line-soft:#1b2030; --text:#eef1fb; --muted:#8a90a8;
+    --accent:#6c8cff; --ok:#3dd68c; --warn:#ffb020; --danger:#ff5d6c;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;
+    padding:20px;padding-bottom:60px}
+  h1{font-size:19px;margin:0 0 2px}
+  .muted{color:var(--muted)}
+  .top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:10px;
+    padding:9px 14px;font-size:13.5px;font-weight:600;cursor:pointer}
+  .btn:hover{border-color:var(--accent)}
+  .btn.danger{color:var(--danger);border-color:rgba(255,93,108,.35)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#06070c}
+  .btn.small{padding:6px 10px;font-size:12.5px;border-radius:8px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:22px}
+  .card{background:var(--panel);border:1px solid var(--line-soft);border-radius:15px;padding:14px 16px}
+  .card b{display:block;font-size:26px;margin-top:4px}
+  .card.off b{color:var(--danger)}
+  .card.on b{color:var(--ok)}
+  section{background:var(--panel);border:1px solid var(--line-soft);border-radius:16px;padding:16px;margin-bottom:18px}
+  section h2{font-size:15px;margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line-soft);white-space:nowrap}
+  th{color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.03em}
+  tr:last-child td{border-bottom:none}
+  .tbl-wrap{overflow-x:auto}
+  .pill{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;border-radius:99px;padding:3px 9px}
+  .pill.on{background:rgba(61,214,140,.13);color:var(--ok)}
+  .pill.off{background:rgba(255,93,108,.13);color:var(--danger)}
+  .pill i{width:6px;height:6px;border-radius:99px;background:currentColor;display:inline-block}
+  .form-row{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .field{display:flex;flex-direction:column;gap:5px;flex:1;min-width:120px}
+  .field label{font-size:12px;color:var(--muted)}
+  .field input,.field select{background:var(--panel3);border:1px solid var(--line);color:var(--text);
+    border-radius:9px;padding:8px 10px;font-size:13.5px}
+  .checks{display:flex;gap:14px;align-items:center}
+  .checks label{display:flex;align-items:center;gap:6px;font-size:13.5px}
+  #login-screen{max-width:340px;margin:60px auto;text-align:center}
+  #login-screen input{width:100%;background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:10px;padding:11px;font-size:15px;margin:14px 0;text-align:center}
+  #err{color:var(--danger);min-height:1.4em;font-size:13.5px}
+  #toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--panel2);
+    border:1px solid var(--line);border-radius:10px;padding:10px 16px;font-size:13.5px;display:none;z-index:50}
+  [hidden]{display:none!important}
+  code{background:var(--panel3);padding:2px 6px;border-radius:6px;font-size:12.5px}
+  .link-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+  .link-row code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+</style>
+</head>
+<body>
+
+<div id="login-screen">
+  <h1>Landry AI — Admin</h1>
+  <p class="muted">Entre le mot de passe administrateur.</p>
+  <form id="login-form">
+    <input id="login-password" type="password" placeholder="Mot de passe" autocomplete="current-password" required>
+    <button class="btn primary" style="width:100%" type="submit">Entrer</button>
+  </form>
+  <p id="err"></p>
+</div>
+
+<div id="dash" hidden>
+  <div class="top">
+    <div><h1>Landry AI — Tableau de bord</h1><p class="muted">Actualisation automatique toutes les 5 s.</p></div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" id="btn-toggle">…</button>
+      <button class="btn danger" id="btn-logout">Déconnexion</button>
+    </div>
+  </div>
+
+  <div class="cards">
+    <div class="card" id="card-enabled"><span class="muted">Accès invité</span><b id="v-enabled">—</b></div>
+    <div class="card"><span class="muted">En ligne maintenant</span><b id="v-online">0</b></div>
+    <div class="card"><span class="muted">Générations en cours</span><b id="v-generating">0</b></div>
+    <div class="card"><span class="muted">Appareils invités</span><b id="v-devices">0 / 0</b></div>
+    <div class="card"><span class="muted">Messages aujourd’hui</span><b id="v-messages">0</b></div>
+  </div>
+
+  <section>
+    <h2>Créer un lien / code d’invitation</h2>
+    <form id="invite-form">
+      <div class="form-row">
+        <div class="field">
+          <label>Type</label>
+          <select id="f-type"><option value="named">Nommé (quota perso)</option><option value="common">Code commun</option></select>
+        </div>
+        <div class="field">
+          <label>Nom (si nommé)</label>
+          <input id="f-name" placeholder="ex. Marc">
+        </div>
+        <div class="field">
+          <label>Quota de tokens (0 = illimité)</label>
+          <input id="f-quota" type="number" min="0" value="0">
+        </div>
+        <div class="field">
+          <label>Appareils max pour ce code</label>
+          <input id="f-maxdevices" type="number" min="1" value="1">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="field" style="flex:2">
+          <label>Restreindre à ces modèles (id séparés par virgule — vide = tous les modèles disponibles)</label>
+          <input id="f-allowed" placeholder="ex. claude/claude-sonnet-5, qwen/qwen4-35b-a3b">
+        </div>
+      </div>
+      <div class="form-row" style="align-items:center">
+        <div class="checks">
+          <label><input type="checkbox" id="f-standard" checked> Standard</label>
+          <label><input type="checkbox" id="f-pro"> Pro</label>
+        </div>
+        <button class="btn primary" type="submit">Générer</button>
+      </div>
+    </form>
+    <p class="muted" style="font-size:12.5px;margin-top:4px">Par défaut un invité voit tous les modèles disponibles ; remplis ce champ pour limiter un code précis à une liste choisie (les modèles gratuits restent toujours accessibles).</p>
+    <div id="new-link" hidden>
+      <div class="link-row">
+        <code id="new-link-url"></code>
+        <button class="btn small" id="copy-link">Copier le lien</button>
+        <button class="btn small" id="copy-code">Copier le code</button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Codes d’invitation</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Code</th><th>Type</th><th>Nom</th><th>Accès</th><th>Quota</th><th>Appareils</th><th>État</th><th></th></tr></thead>
+        <tbody id="codes-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Invités (appareils)</h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>Statut</th><th>Code</th><th>Nom</th><th>1ère activité</th><th>Dernière activité</th><th>Messages</th><th>Tokens</th><th></th></tr></thead>
+        <tbody id="devices-body"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div id="toast"></div>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

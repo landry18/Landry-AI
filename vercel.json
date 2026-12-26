@@ -1,0 +1,15 @@
+{
+  "rewrites": [
+    { "source": "/invite", "destination": "/index.html" },
+    { "source": "/invite/", "destination": "/index.html" },
+    { "source": "/admin", "destination": "/admin/index.html" },
+    { "source": "/admin/", "destination": "/admin/index.html" },
+    { "source": "/api/guest/:action", "destination": "/api/guest?action=:action" },
+    { "source": "/api/proxy/:action", "destination": "/api/proxy?action=:action" },
+    { "source": "/api/admin/:action", "destination": "/api/admin?action=:action" }
+  ],
+  "functions": {
+    "api/guest.js": { "maxDuration": 60 },
+    "api/proxy.js": { "maxDuration": 60 }
+  }
+}
