@@ -105,37 +105,39 @@ function fmtCtx(v) {
   if (n >= 1e3) return Math.round(n / 1e3) + 'K';
   return String(n);
 }
+/* ✅ CORRECTION 1 : normalizeModel gère désormais les objets imbriqués
+   (m.model.id, m.name, m.display_name) et lit effective_pricing (prix réel
+   après réduction) avant pricing. Plus jamais de [object Object]. */
 function normalizeModel(m) {
-  if (!m || typeof m !== 'object' || !m.id) return null;
-  const id = String(m.id);
-  /* Format confirmé pour inferway.ai : m.pricing.input / m.pricing.output (nombres, $ par
-     million de tokens). On garde les autres noms en repli pour rester compatible si tu
-     changes un jour de fournisseur. */
-  const pricing = (m.pricing && typeof m.pricing === 'object') ? m.pricing : {};
-  const priceIn = pickNum(pricing, ['input', 'input_per_million', 'prompt_per_million', 'in_per_million'])
-    ?? pickNum(m, ['price_in_per_million', 'input_price_per_million', 'prompt_price_per_million']);
-  const priceOut = pickNum(pricing, ['output', 'output_per_million', 'completion_per_million', 'out_per_million'])
-    ?? pickNum(m, ['price_out_per_million', 'output_price_per_million', 'completion_price_per_million']);
-  const modalities = Array.isArray(m.input_modalities) ? m.input_modalities
-    : (m.architecture && Array.isArray(m.architecture.input_modalities)
-      ? m.architecture.input_modalities
-      : (Array.isArray(m.modalities) ? m.modalities : null));
+  if (!m || typeof m !== 'object') return null;
+  const raw = (m.model && typeof m.model === 'object') ? m.model : m;
+  let id = raw.id ?? raw.name ?? raw.display_name ?? raw.model;
+  if (id && typeof id === 'object') id = id.id ?? id.name ?? id.display_name;
+  if (!id || typeof id !== 'string') return null;
+  const pricing = (raw.pricing && typeof raw.pricing === 'object') ? raw.pricing : {};
+  const eff = (raw.effective_pricing && typeof raw.effective_pricing === 'object') ? raw.effective_pricing : {};
+  const priceIn = pickNum(eff, ['input'])
+    ?? pickNum(pricing, ['input', 'input_per_million', 'prompt_per_million', 'in_per_million'])
+    ?? pickNum(raw, ['price_in_per_million', 'input_price_per_million', 'prompt_price_per_million']);
+  const priceOut = pickNum(eff, ['output'])
+    ?? pickNum(pricing, ['output', 'output_per_million', 'completion_per_million', 'out_per_million'])
+    ?? pickNum(raw, ['price_out_per_million', 'output_price_per_million', 'completion_price_per_million']);
+  const modalities = Array.isArray(raw.input_modalities) ? raw.input_modalities
+    : (raw.architecture && Array.isArray(raw.architecture.input_modalities)
+      ? raw.architecture.input_modalities
+      : (Array.isArray(raw.modalities) ? raw.modalities : null));
   let vision = null;
-  if (m.vision === true || m.supports_vision === true) vision = true;
+  if (raw.vision === true || raw.supports_vision === true) vision = true;
   else if (modalities) vision = modalities.some((x) => /image|vision/i.test(String(x)));
-  const caps = Array.isArray(m.capabilities) ? m.capabilities.map(String) : null;
+  const caps = Array.isArray(raw.capabilities) ? raw.capabilities.map(String) : null;
   let reasoning = null;
-  if (m.reasoning === true || m.supports_reasoning === true) reasoning = true;
+  if (raw.reasoning === true || raw.supports_reasoning === true) reasoning = true;
   else if (caps) reasoning = caps.some((x) => /reason/i.test(x));
-  const ctxRaw = m.context_length ?? m.context_window ?? m.max_context_tokens
-    ?? m.max_context ?? m.ctx ?? m.context;
-  /* inferway.ai ne renvoie ni champ "free" ni quota dans /models (vérifié sur un modèle
-     payant et un modèle bon marché) : le prix réel (priceIn/priceOut) est la seule info
-     fiable, affichée telle quelle. "free" ne reste vrai que dans le cas, rare, d'un prix
-     effectivement à 0 — ce n'est pas une catégorie à part, juste ce que vaut ce prix. */
+  const ctxRaw = raw.context_length ?? raw.context_window ?? raw.max_context_tokens
+    ?? raw.max_context ?? raw.ctx ?? raw.context;
   return {
     id,
-    family: (typeof m.owned_by === 'string' && m.owned_by) || (id.includes('/') ? id.split('/')[0] : ''),
+    family: (typeof raw.owned_by === 'string' && raw.owned_by) || (id.includes('/') ? id.split('/')[0] : ''),
     ctx: fmtCtx(ctxRaw) || '',
     vision, reasoning, priceIn, priceOut,
     free: priceIn === 0 && priceOut === 0,
@@ -738,10 +740,11 @@ function renderModelButton() {
   const badge = $('#model-btn-badge');
   const meta = modelMeta(id, prov);
   const dot = document.querySelector('#model-btn .dot-sep');
+  /* ✅ CORRECTION 3 : le badge de prix s'affiche aussi en mode invité */
   if (id && isFree(id, prov)) {
     badge.textContent = 'gratuit'; badge.className = 'model-badge free';
     badge.style.display = ''; if (dot) dot.style.display = '';
-  } else if (!GUEST_MODE && id && meta.priceIn != null) {
+  } else if (id && meta.priceIn != null) {
     badge.textContent = meta.priceIn + ' $/M'; badge.className = 'model-badge paid';
     badge.style.display = ''; if (dot) dot.style.display = '';
   } else {
@@ -896,10 +899,6 @@ async function fetchGuestModels() {
   const accesses = data.accesses || {};
   for (const access of ['standard', 'pro']) {
     const items = Array.isArray(accesses[access]) ? accesses[access] : [];
-    /* Le backend renvoie des objets modèle complets (prix, contexte, quota…) et pas
-       seulement des id, pour que les mêmes badges « gratuit · quota X/jour » s’affichent
-       aussi en mode invité. On reste tolérant si une version du backend ne renvoie
-       que des chaînes id (ancien format). */
     modelsByProvider[access] = items
       .map((it) => (typeof it === 'string' ? normalizeModel({ id: it }) : normalizeModel(it)))
       .filter(Boolean);
@@ -1118,11 +1117,15 @@ function renderModelList() {
     const tags = [m.family, m.ctx ? 'contexte ' + m.ctx : '',
       m.vision === true ? 'vision' : '', m.reasoning === true ? 'raisonnement' : '']
       .filter(Boolean).join(' · ');
+    /* ✅ CORRECTION 2 : les prix s'affichent aussi en mode invité,
+       et « solde requis » n'apparaît que si aucun prix n'est fourni. */
     const price = m.free
       ? '<span class="badge free">gratuit</span>'
-      : (!GUEST_MODE && m.priceIn != null && m.priceOut != null
+      : (m.priceIn != null && m.priceOut != null
         ? '<span>' + m.priceIn + ' $ / ' + m.priceOut + ' $</span><br><span>par 1 M tokens</span>'
-        : (!GUEST_MODE && m.priceIn != null ? '<span>' + m.priceIn + ' $ / 1 M entrée</span>' : ''));
+        : (m.priceIn != null
+          ? '<span>' + m.priceIn + ' $ / 1 M entrée</span>'
+          : '<span class="badge">solde requis</span>'));
     btn.innerHTML = '<span class="info"><span class="id">' + esc(m.id) + '</span>' +
       '<span class="sub" style="display:block">' + esc(tags) + '</span></span>' +
       '<span class="price">' + price + '</span>';
@@ -1353,16 +1356,10 @@ function buildContinuationPayload(conv, assistant) {
   const idx = conv.messages.indexOf(assistant);
   const payload = buildPayload({ ...conv, messages: conv.messages.slice(0, idx === -1 ? conv.messages.length : idx) });
   if (assistant.content) {
-    /* Du texte de réponse a déjà été produit : on le renvoie tel quel et on demande
-       la suite exacte. */
     payload.messages.push({ role: 'assistant', content: assistant.content });
     payload.messages.push({ role: 'user', content: 'Continue très exactement à partir d’où tu t’es arrêté ci-dessus, ' +
       'sans rien répéter de ce qui précède et sans le signaler, comme si tu n’avais jamais été interrompu.' });
   } else if (assistant.reasoning) {
-    /* La coupure est survenue PENDANT la réflexion, avant toute réponse : on ne peut pas
-       reprendre un flux de raisonnement déjà émis tel quel (l’API ne le relit pas comme de
-       l’historique), donc on le redonne comme contexte et on demande de reprendre ce
-       raisonnement précis plutôt que d’en repartir un nouveau de zéro. */
     payload.messages.push({ role: 'user', content: 'Ta réflexion sur ma question précédente a été interrompue ' +
       'avant toute réponse. Voici exactement où tu en étais :\n\n' + assistant.reasoning +
       '\n\nReprends et termine cette réflexion à partir de ce point précis (ne la recommence pas depuis le ' +
@@ -1379,9 +1376,6 @@ async function runGenerate(conv, assistant, info, key, prov, payload) {
       assistant.content = assistant.content || '_(génération arrêtée)_';
       assistant.incomplete = false;
     } else if (assistant.content || assistant.reasoning) {
-      /* Coupure réseau/API en cours de route — que ce soit pendant la réflexion ou pendant
-         la réponse — : on garde ce qui a déjà été produit et on proposera de CONTINUER
-         (pas de repartir de zéro) au prochain clic sur « Réessayer ». */
       assistant.incomplete = true;
       saveConversations(); renderMessages();
       showError((e.message || 'Erreur inconnue pendant la génération.') +
@@ -1584,7 +1578,7 @@ function sideContextMessages(conv) {
       const atts = attachmentsOf(m);
       messages.push({ role: 'user',
         content: atts.length ? messageParts(m, atts, 'Décris ces pièces jointes.') : (m.content || '') });
-    } else if (m.content && m.role === 'assistant') {
+    } else if (m.role === 'assistant' && m.content) {
       messages.push({ role: m.role, content: m.content });
     }
   }
@@ -2101,8 +2095,7 @@ function init() {
       showGuestLogin('');
       closeSidebarMobile();
     });
-    /* Lien d’invitation du type /invite?code=XXXX : connexion automatique, sans
-       que la personne ait à retaper le code à la main. */
+    /* Lien d’invitation du type /invite?code=XXXX : connexion automatique. */
     const urlCode = new URLSearchParams(window.location.search).get('code');
     if (urlCode) {
       history.replaceState(null, '', window.location.pathname);
@@ -2128,4 +2121,4 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   });
 }
 
-document.addEventListener('DOMContentLoaded', init);
+document.addEventListener('DOMContentLoaded', init);
