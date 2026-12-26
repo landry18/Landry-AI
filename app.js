@@ -1726,6 +1726,8 @@ async function generateSide() {
 function finishSideStreaming() {
   sideStreaming = false; sideAbortCtrl = null;
   $('#side-send').hidden = false; $('#side-stop').hidden = true;
+  /* ✅ NOUVEAU : notification si l'onglet est en arrière-plan */
+  notifyGenerationDone('Landry AI — Chat latéral terminé', 'La réponse du chat latéral est prête.');
 }
 function sendSideMessage() {
   if (sideStreaming) return;
