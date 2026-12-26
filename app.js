@@ -11,6 +11,27 @@ const LS_ACCESS_LIST = 'landry_ai_access_list_v1';
 
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
 const $ = (s) => document.querySelector(s);
+
+/* ✅ NOUVEAU : notifications navigateur quand la page est en arrière-plan */
+async function requestNotificationPermission() {
+  if (!('Notification' in window)) return false;
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'denied') return false;
+  const permission = await Notification.requestPermission();
+  return permission === 'granted';
+}
+function notifyGenerationDone(title, body) {
+  /* On ne notifie que si l'onglet n'est pas visible */
+  if (document.hidden && Notification.permission === 'granted') {
+    new Notification(title, {
+      body: body,
+      icon: '/icon.svg',
+      badge: '/icon.svg',
+      tag: 'landry-ai-generation', /* évite les doublons */
+      requireInteraction: false,
+    });
+  }
+}
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -1461,6 +1482,8 @@ function normUsage(u) {
 function finishStreaming() {
   streaming = false; abortCtrl = null;
   $('#btn-send').hidden = false; $('#btn-stop').hidden = true;
+  /* ✅ NOUVEAU : notification si l'onglet est en arrière-plan */
+  notifyGenerationDone('Landry AI — Réponse terminée', 'La génération dans le chat principal est terminée.');
 }
 
 function sendMessage() {
@@ -1806,7 +1829,9 @@ function autoGrow(el) {
 
 /* ---------------- Événements ---------------- */
 function init() {
-  if (!conversations.length) {
+  if (!conversations.length) {   
+     /* ✅ NOUVEAU : demande la permission pour les notifications */
+  requestNotificationPermission();
     const conv = { id: uid(), title: 'Nouvelle conversation', provider: activeProvider,
       model: defaultModelFor(activeProvider), system: '',
       temperature: 0.7, maxTokens: '', reasoningEffort: 'high', messages: [],
