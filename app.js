@@ -1,6 +1,6 @@
 'use strict';
 /* Landry AI — logique navigateur, zéro dépendance.
-   Entrée = nouvelle ligne · Ctrl/Cmd + Entrée = envoyer.
+   Entrée = envoyer · Ctrl/Cmd + Entrée = nouvelle ligne.
    Bouton « Copier » universel · Pièces jointes multiples. */
 
 const GUEST_MODE = window.location.pathname === '/invite' || window.location.pathname === '/invite/';
@@ -1991,12 +1991,24 @@ function init() {
   $('#btn-send').addEventListener('click', sendMessage);
   $('#btn-stop').addEventListener('click', () => { if (abortCtrl) abortCtrl.abort(); });
 
-  /* Chat principal : Entrée = nouvelle ligne, Ctrl/Cmd + Entrée = envoyer */
+    /* Chat principal : Entrée = envoyer, Ctrl/Cmd + Entrée = nouvelle ligne */
   const input = $('#input');
   input.addEventListener('input', () => autoGrow(input));
   input.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
-    if (e.ctrlKey || e.metaKey) { e.preventDefault(); sendMessage(); }
+    if (e.ctrlKey || e.metaKey) {
+      /* Ctrl/Cmd + Entrée : insère une nouvelle ligne à la position du curseur */
+      e.preventDefault();
+      const start = input.selectionStart;
+      const end = input.selectionEnd;
+      input.value = input.value.slice(0, start) + '\n' + input.value.slice(end);
+      input.selectionStart = input.selectionEnd = start + 1;
+      autoGrow(input);
+    } else {
+      /* Entrée seule : envoie le message */
+      e.preventDefault();
+      sendMessage();
+    }
   });
 
   /* Pièces jointes — chat principal */
@@ -2027,12 +2039,24 @@ function init() {
   $('#btn-mic').addEventListener('click', (e) => dictate($('#input'), e.currentTarget));
   $('#side-mic').addEventListener('click', (e) => dictate($('#side-input'), e.currentTarget));
 
-  /* Chat latéral : Entrée = nouvelle ligne, Ctrl/Cmd + Entrée = envoyer */
+  /* Chat latéral : Entrée = envoyer, Ctrl/Cmd + Entrée = nouvelle ligne */
   const sideInput = $('#side-input');
   sideInput.addEventListener('input', () => autoGrow(sideInput));
   sideInput.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
-    if (e.ctrlKey || e.metaKey) { e.preventDefault(); sendSideMessage(); }
+    if (e.ctrlKey || e.metaKey) {
+      /* Ctrl/Cmd + Entrée : insère une nouvelle ligne */
+      e.preventDefault();
+      const start = sideInput.selectionStart;
+      const end = sideInput.selectionEnd;
+      sideInput.value = sideInput.value.slice(0, start) + '\n' + sideInput.value.slice(end);
+      sideInput.selectionStart = sideInput.selectionEnd = start + 1;
+      autoGrow(sideInput);
+    } else {
+      /* Entrée seule : envoie le message */
+      e.preventDefault();
+      sendSideMessage();
+    }
   });
   $('#side-send').addEventListener('click', sendSideMessage);
 
