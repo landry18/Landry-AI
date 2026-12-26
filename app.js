@@ -1241,15 +1241,34 @@ function renderModelList() {
 /* ---------------- Mes accès API ---------------- */
 function clearAccessForm() {
   editingAccessId = null;
-  const el1 = $('#access-edit-id'); if (el1) el1.value = '';
-  const el2 = $('#access-name-input'); if (el2) el2.value = '';
-  const el3 = $('#access-base-input'); if (el3) el3.value = '';
-  const el4 = $('#access-key-input'); if (el4) el4.value = '';
-  const el5 = $('#access-proxy-input'); if (el5) el5.checked = false;
-  const el6 = $('#access-status'); if (el6) el6.textContent = '';
-  const el7 = $('#access-form-title'); if (el7) el7.textContent = 'Ajouter un accès';
-  const el8 = $('#btn-save-access'); if (el8) el8.textContent = 'Enregistrer cet accès';
-  const el9 = $('#btn-cancel-access'); if (el9) el9.hidden = true;
+  
+  /* Vérifie chaque élément avant de l'utiliser pour éviter l'erreur null */
+  const editId = document.querySelector('#access-edit-id');
+  if (editId) editId.value = '';
+  
+  const nameInput = document.querySelector('#access-name-input');
+  if (nameInput) nameInput.value = '';
+  
+  const baseInput = document.querySelector('#access-base-input');
+  if (baseInput) baseInput.value = '';
+  
+  const keyInput = document.querySelector('#access-key-input');
+  if (keyInput) keyInput.value = '';
+  
+  const proxyInput = document.querySelector('#access-proxy-input');
+  if (proxyInput) proxyInput.checked = false;
+  
+  const status = document.querySelector('#access-status');
+  if (status) status.textContent = '';
+  
+  const title = document.querySelector('#access-form-title');
+  if (title) title.textContent = 'Ajouter un accès';
+  
+  const saveBtn = document.querySelector('#btn-save-access');
+  if (saveBtn) saveBtn.textContent = 'Enregistrer cet accès';
+  
+  const cancelBtn = document.querySelector('#btn-cancel-access');
+  if (cancelBtn) cancelBtn.hidden = true;
 }
 function renderAccessList() {
   const box = $('#access-list');
