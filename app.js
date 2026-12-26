@@ -11,6 +11,67 @@ const LS_ACCESS_LIST = 'landry_ai_access_list_v1';
 
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
 const $ = (s) => document.querySelector(s);
+/* ✅ NOTIFICATIONS : alerte quand une réponse est terminée */
+let _notifTimer = null;
+
+async function requestNotificationPermission() {
+  if (!('Notification' in window)) return false;
+  if (Notification.permission === 'granted') return true;
+  if (Notification.permission === 'denied') return false;
+  try {
+    const permission = await Notification.requestPermission();
+    return permission === 'granted';
+  } catch { return false; }
+}
+
+function notifyGenerationDone(title, body) {
+  console.log('🔔 Notification :', title);
+
+  /* Fallback 1 : titre de l'onglet (fonctionne TOUJOURS) */
+  const original = document.title;
+  document.title = '✅ ' + title;
+  if (_notifTimer) clearTimeout(_notifTimer);
+  _notifTimer = setTimeout(() => { document.title = original; }, 8000);
+
+  /* Fallback 2 : toast visuel dans l'interface */
+  const toastEl = document.querySelector('#toast');
+  if (toastEl) {
+    toastEl.textContent = '✅ ' + title;
+    toastEl.style.display = 'block';
+    setTimeout(() => { toastEl.style.display = 'none'; }, 4000);
+  }
+
+  /* Méthode principale : notification navigateur */
+  if ('Notification' in window && Notification.permission === 'granted') {
+    try {
+      new Notification(title, { body, icon: '/icon.svg', tag: 'landry-gen' });
+    } catch (e) { console.warn('Erreur notification :', e); }
+  }
+}
+
+function setupNotifications() {
+  if (!('Notification' in window) || Notification.permission !== 'default') return;
+  const banner = document.createElement('div');
+  banner.style.cssText = 'position:fixed;bottom:20px;right:20px;background:#10131c;' +
+    'border:1px solid #242938;border-radius:14px;padding:16px;z-index:200;max-width:300px;' +
+    'box-shadow:0 8px 30px rgba(0,0,0,.4);font-size:13.5px;color:#eef1fb';
+  banner.innerHTML =
+    '<p style="margin:0 0 12px">🔔 <b>Être notifié ?</b><br>' +
+    '<span style="color:#8a90a8;font-size:12.5px">Alerte quand une réponse est terminée.</span></p>' +
+    '<div style="display:flex;gap:8px">' +
+    '<button id="btn-notif-yes" style="flex:1;padding:8px;border-radius:8px;background:#6c8cff;border:none;color:#06070c;cursor:pointer;font-weight:600">Activer</button>' +
+    '<button id="btn-notif-no" style="flex:1;padding:8px;border-radius:8px;background:#151826;border:1px solid #242938;color:#eef1fb;cursor:pointer">Plus tard</button>' +
+    '</div>';
+  document.body.appendChild(banner);
+  document.getElementById('btn-notif-yes').addEventListener('click', async () => {
+    const granted = await requestNotificationPermission();
+    if (granted) {
+      new Notification('Landry AI', { body: 'Notifications activées !' });
+    }
+    banner.remove();
+  });
+  document.getElementById('btn-notif-no').addEventListener('click', () => banner.remove());
+}
 
 /* ✅ NOUVEAU : notifications navigateur quand la page est en arrière-plan */
 async function requestNotificationPermission() {
@@ -1482,8 +1543,7 @@ function normUsage(u) {
 function finishStreaming() {
   streaming = false; abortCtrl = null;
   $('#btn-send').hidden = false; $('#btn-stop').hidden = true;
-  /* ✅ NOUVEAU : notification si l'onglet est en arrière-plan */
-  notifyGenerationDone('Landry AI — Réponse terminée', 'La génération dans le chat principal est terminée.');
+  notifyGenerationDone('Réponse terminée', 'La génération dans le chat principal est prête.');
 }
 
 function sendMessage() {
@@ -1726,8 +1786,7 @@ async function generateSide() {
 function finishSideStreaming() {
   sideStreaming = false; sideAbortCtrl = null;
   $('#side-send').hidden = false; $('#side-stop').hidden = true;
-  /* ✅ NOUVEAU : notification si l'onglet est en arrière-plan */
-  notifyGenerationDone('Landry AI — Chat latéral terminé', 'La réponse du chat latéral est prête.');
+  notifyGenerationDone('Chat latéral terminé', 'La réponse du chat latéral est prête.');
 }
 function sendSideMessage() {
   if (sideStreaming) return;
@@ -1831,7 +1890,8 @@ function autoGrow(el) {
 
 /* ---------------- Événements ---------------- */
 function init() {
-  if (!conversations.length) {   
+  if (!conversations.length) { 
+	setupNotifications();  
       /* ✅ NOUVEAU : bouton explicite pour demander la permission de notification.
      Les navigateurs exigent un clic utilisateur pour afficher la popup,
      la demande automatique au chargement est souvent bloquée. */
