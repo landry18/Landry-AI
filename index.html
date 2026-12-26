@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#07090f">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Landry AI">
@@ -663,7 +664,9 @@ body.guest-mode .provider-wrap,body.guest-mode .provider-tabs{display:none!impor
         <input id="access-name-input" type="text" autocomplete="off" placeholder="Ex. Mon fournisseur, OpenRouter, Mon serveur…">
       </label>
       <label class="field"><span>URL de base de l’API</span>
-        <input id="access-base-input" type="text" autocomplete="off" spellcheck="false" placeholder="https://exemple.com/v1">
+        <form onsubmit="return false">
+            <input id="access-key-input" type="password" autocomplete="current-password" spellcheck="false" placeholder="Colle ta clé ici">
+        </form>
       </label>
       <label class="field"><span>Clé API</span>
         <input id="access-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="Colle ta clé ici">
