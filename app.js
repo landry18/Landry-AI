@@ -236,7 +236,7 @@ function extractContent(content) {
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_FILES = 6;
 const MAX_TEXT_BYTES = 400 * 1024;
-const IMG_MAX_SIDE = 1400;
+const IMG_MAX_SIDE = 1024;
 
 const TEXT_EXT_RE = /\.(txt|md|markdown|csv|tsv|json|jsonl|xml|ya?ml|ini|env|log|js|mjs|cjs|jsx|ts|tsx|html?|css|scss|sass|py|rb|php|go|rs|java|kt|c|h|cpp|hpp|cs|swift|sql|sh|bash|zsh|ps1|vue|svelte|toml)$/i;
 
@@ -274,7 +274,7 @@ function compressImage(dataUrl) {
       const ctx = c.getContext('2d');
       if (!ctx) return resolve(dataUrl);
       ctx.drawImage(img, 0, 0, c.width, c.height);
-      try { resolve(c.toDataURL('image/jpeg', 0.82)); } catch { resolve(dataUrl); }
+      try { resolve(c.toDataURL('image/jpeg', 0.7)); } catch { resolve(dataUrl); }
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
@@ -1581,8 +1581,13 @@ function sendMessage() {
   conv.updatedAt = Date.now();
   input.value = ''; autoGrow(input);
   clearAttachment();
-  saveConversations(); renderAll();
+  /* ✅ Rendu léger + génération immédiate : on évite renderAll() complet
+     et on repousse la sauvegarde lourde (base64) après l'envoi. */
+  renderMessages();
+  renderModelButton();
+  renderConvList();
   generate();
+  setTimeout(() => saveConversations(), 0); /* sauvegarde sans bloquer l'envoi */
 }
 function clearAttachment() {
   attachedFiles.length = 0;
