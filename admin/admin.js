@@ -3,7 +3,7 @@ const $ = (s) => document.querySelector(s);
 let pollTimer = null;
 let pollTimer2 = null;
 let currentEnabled = true;
-let codesCache = []; /* ✅ cache des codes pour la modale d'édition */
+let codesCache = []; /* ✅ mémorise les codes pour la modale d'édition */
 
 function toast(msg) {
   const el = $('#toast');
@@ -118,7 +118,7 @@ async function loadCodes() {
       navigator.clipboard?.writeText(link).then(() => toast('Lien copié.')).catch(() => toast(link));
     });
   });
-  /* ✅ NOUVEAU : bouton « Modifier » */
+  /* ✅ NOUVEAU : bouton « Modifier » → ouvre la modale pré-remplie */
   body.querySelectorAll('[data-edit-code]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const code = codesCache.find((c) => c.code === btn.dataset.editCode);
@@ -173,7 +173,7 @@ async function saveEditedCode() {
 
   const status = $('#ec-status');
   if (type === 'named' && !name) { status.textContent = 'Donne un nom au code nommé.'; return; }
-  if (!access.standard && !access.pro) { status.textContent = 'Coche au moins un accès (Standard ou Pro).'; return; }
+  if (!access.standard && !access.pro) { status.textContent = 'Coche au moins un accès (Standard ou Pro).' ; return; }
 
   try {
     await api('/api/admin/invites', {
