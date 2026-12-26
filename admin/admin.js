@@ -1,7 +1,9 @@
 'use strict';
 const $ = (s) => document.querySelector(s);
 let pollTimer = null;
+let pollTimer2 = null;
 let currentEnabled = true;
+let codesCache = []; /* ✅ cache des codes pour la modale d'édition */
 
 function toast(msg) {
   const el = $('#toast');
@@ -87,8 +89,9 @@ async function loadCodes() {
   let data;
   try { data = await api('/api/admin/invites'); }
   catch (e) { if (e.status === 401) showLogin(''); return; }
+  codesCache = data.codes || []; /* ✅ mémorise les codes pour la modale d'édition */
   const body = $('#codes-body');
-  body.innerHTML = (data.codes || []).map((c) => {
+  body.innerHTML = codesCache.map((c) => {
     const access = [c.access.standard ? 'Standard' : '', c.access.pro ? 'Pro' : ''].filter(Boolean).join(' + ');
     const quota = c.type === 'named' ? (c.tokenQuota > 0 ? fmtInt(c.tokenQuota) + ' tok.' : 'Illimité') : '—';
     return '<tr>' +
@@ -101,6 +104,7 @@ async function loadCodes() {
       '<td><span class="pill ' + (c.enabled ? 'on' : 'off') + '"><i></i>' + (c.enabled ? 'Actif' : 'Coupé') + '</span></td>' +
       '<td>' +
         '<button class="btn small" data-link="' + esc(c.code) + '">Lien</button> ' +
+        '<button class="btn small" data-edit-code="' + esc(c.code) + '">Modifier</button> ' +
         '<button class="btn small" data-toggle-code="' + esc(c.code) + '" data-enabled="' + c.enabled + '">' +
           (c.enabled ? 'Couper' : 'Activer') + '</button> ' +
         '<button class="btn small danger" data-delete-code="' + esc(c.code) + '">Supprimer</button>' +
@@ -112,6 +116,13 @@ async function loadCodes() {
     btn.addEventListener('click', () => {
       const link = location.origin + '/invite?code=' + btn.dataset.link;
       navigator.clipboard?.writeText(link).then(() => toast('Lien copié.')).catch(() => toast(link));
+    });
+  });
+  /* ✅ NOUVEAU : bouton « Modifier » */
+  body.querySelectorAll('[data-edit-code]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const code = codesCache.find((c) => c.code === btn.dataset.editCode);
+      if (code) openEditCodeModal(code);
     });
   });
   body.querySelectorAll('[data-toggle-code]').forEach((btn) => {
@@ -136,6 +147,47 @@ async function loadCodes() {
   });
 }
 
+/* ✅ NOUVEAU : ouvre la modale d'édition pré-remplie avec le code choisi */
+function openEditCodeModal(code) {
+  $('#ec-original-code').value = code.code;
+  $('#ec-type').value = code.type || 'named';
+  $('#ec-name').value = code.name || '';
+  $('#ec-quota').value = code.tokenQuota || 0;
+  $('#ec-devices').value = code.maxDevices || 1;
+  $('#ec-models').value = (code.allowedModels || []).join(', ');
+  $('#ec-standard').checked = !!(code.access && code.access.standard);
+  $('#ec-pro').checked = !!(code.access && code.access.pro);
+  $('#ec-status').textContent = '';
+  $('#edit-code-modal').hidden = false;
+}
+
+/* ✅ NOUVEAU : envoie toutes les modifications au backend via PATCH */
+async function saveEditedCode() {
+  const original = $('#ec-original-code').value;
+  const type = $('#ec-type').value;
+  const name = $('#ec-name').value.trim();
+  const tokenQuota = Number($('#ec-quota').value) || 0;
+  const maxDevices = Number($('#ec-devices').value) || 1;
+  const allowedModels = $('#ec-models').value.split(',').map((s) => s.trim()).filter(Boolean);
+  const access = { standard: $('#ec-standard').checked, pro: $('#ec-pro').checked };
+
+  const status = $('#ec-status');
+  if (type === 'named' && !name) { status.textContent = 'Donne un nom au code nommé.'; return; }
+  if (!access.standard && !access.pro) { status.textContent = 'Coche au moins un accès (Standard ou Pro).'; return; }
+
+  try {
+    await api('/api/admin/invites', {
+      method: 'PATCH',
+      body: JSON.stringify({ code: original, type, name, tokenQuota, maxDevices, access, allowedModels }),
+    });
+    $('#edit-code-modal').hidden = true;
+    toast('Code modifié.');
+    loadCodes();
+  } catch (e) {
+    status.textContent = e.message;
+  }
+}
+
 function startPolling() {
   stopPolling();
   const tick = () => { loadStats(); loadCodes(); };
@@ -143,7 +195,6 @@ function startPolling() {
   pollTimer = setInterval(() => loadStats(), 5000);
   pollTimer2 = setInterval(() => loadCodes(), 15000);
 }
-let pollTimer2 = null;
 function stopPolling() {
   if (pollTimer) clearInterval(pollTimer);
   if (pollTimer2) clearInterval(pollTimer2);
@@ -191,6 +242,13 @@ $('#invite-form').addEventListener('submit', async (e) => {
     toast('Invitation créée.');
     loadCodes();
   } catch (e2) { toast(e2.message); }
+});
+
+/* ✅ NOUVEAU : branchement des boutons de la modale d'édition */
+$('#ec-save').addEventListener('click', saveEditedCode);
+$('#ec-cancel').addEventListener('click', () => { $('#edit-code-modal').hidden = true; });
+$('#edit-code-modal').addEventListener('click', (e) => {
+  if (e.target === $('#edit-code-modal')) $('#edit-code-modal').hidden = true;
 });
 
 /* Démarrage : on tente un appel protégé ; 401 → écran de connexion, sinon tableau de bord. */
