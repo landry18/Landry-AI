@@ -1832,8 +1832,33 @@ function autoGrow(el) {
 /* ---------------- Événements ---------------- */
 function init() {
   if (!conversations.length) {   
-     /* ✅ NOUVEAU : demande la permission pour les notifications */
-  requestNotificationPermission();
+      /* ✅ NOUVEAU : bouton explicite pour demander la permission de notification.
+     Les navigateurs exigent un clic utilisateur pour afficher la popup,
+     la demande automatique au chargement est souvent bloquée. */
+  if ('Notification' in window && Notification.permission === 'default') {
+    const banner = document.createElement('div');
+    banner.id = 'notif-banner';
+    banner.style.cssText = 'position:fixed;bottom:20px;right:20px;background:var(--panel,#10131c);' +
+      'border:1px solid var(--line,#242938);border-radius:14px;padding:16px;z-index:200;' +
+      'max-width:300px;box-shadow:0 8px 30px rgba(0,0,0,.4);font-size:13.5px';
+    banner.innerHTML =
+      '<p style="margin:0 0 12px;line-height:1.4">🔔 <strong>Être notifié ?</strong><br>' +
+      '<span style="color:var(--muted,#8a90a8);font-size:12.5px">Reçois une alerte quand une réponse est terminée, même si l’onglet est en arrière-plan.</span></p>' +
+      '<div style="display:flex;gap:8px">' +
+      '<button id="btn-notif-yes" class="btn primary small" style="flex:1">Activer</button>' +
+      '<button id="btn-notif-no" class="btn small" style="flex:1">Plus tard</button>' +
+      '</div>';
+    document.body.appendChild(banner);
+
+    document.getElementById('btn-notif-yes').addEventListener('click', async () => {
+      const granted = await requestNotificationPermission();
+      toast(granted ? '✅ Notifications activées.' : 'Notifications non autorisées.');
+      banner.remove();
+    });
+    document.getElementById('btn-notif-no').addEventListener('click', () => {
+      banner.remove();
+    });
+  }
     const conv = { id: uid(), title: 'Nouvelle conversation', provider: activeProvider,
       model: defaultModelFor(activeProvider), system: '',
       temperature: 0.7, maxTokens: '', reasoningEffort: 'high', messages: [],
