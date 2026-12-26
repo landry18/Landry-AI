@@ -1,17 +1,11 @@
 // api/guest.js
-// Toutes les routes /api/guest/* dans UN seul fichier = UNE seule fonction
-// serverless côté Vercel (le plan Hobby limite à 12 fonctions par déploiement).
-// vercel.json réécrit /api/guest/<action> vers /api/guest?action=<action>,
-// donc les URLs appelées par app.js (/api/guest/me, /api/guest/login, …)
-// ne changent pas.
 const guest = require('../lib/guest');
 const guestSession = require('../lib/guestSession');
 const { tierConfig } = require('../lib/tiers');
 const { fetchUpstreamModels } = require('../lib/upstream');
 const { getJsonBody } = require('../lib/http');
 
-/* ✅ NOUVEAU : normalise un modèle brut de l'API (Inferway ou autre)
-   pour qu'il ait toujours un format cohérent côté frontend. */
+/* ✅ Normalise un modèle brut de l'API pour un format cohérent côté frontend. */
 function normalizeUpstreamModel(m) {
   if (!m || typeof m !== 'object') return null;
   const raw = (m.model && typeof m.model === 'object') ? m.model : m;
@@ -22,14 +16,13 @@ function normalizeUpstreamModel(m) {
   const eff = (raw.effective_pricing && typeof raw.effective_pricing === 'object') ? raw.effective_pricing : {};
   const priceIn = Number(eff.input) || Number(pricing.input) || null;
   const priceOut = Number(eff.output) || Number(pricing.output) || null;
-  const ctxRaw = raw.context_length ?? raw.context_window ?? raw.max_context_tokens ?? 0;
   return {
     id,
     family: (typeof raw.owned_by === 'string' && raw.owned_by) || (id.includes('/') ? id.split('/')[0] : ''),
     priceIn,
     priceOut,
     free: priceIn === 0 && priceOut === 0,
-    contextLength: ctxRaw,
+    contextLength: raw.context_length ?? raw.context_window ?? raw.max_context_tokens ?? 0,
     vision: raw.vision === true || raw.supports_vision === true || null,
     reasoning: raw.reasoning === true || raw.supports_reasoning === true || null,
   };
@@ -51,16 +44,16 @@ async function handleMe(req, res) {
 }
 
 async function handleLogin(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: { message: 'Méthode non autorisée.' } });
+  if (req.method !== 'POST') return res.status(405).json({ error: { message: "Méthode non autorisée." } });
   const body = getJsonBody(req);
   const code = String(body.code || '').trim();
-  if (!code) return res.status(400).json({ error: { message: 'Entre un code d'accès.' } });
+  if (!code) return res.status(400).json({ error: { message: "Entre un code d'accès." } });
 
   const enabled = await guest.isEnabled();
-  if (!enabled) return res.status(403).json({ error: { message: 'L'accès invité est temporairement coupé.' } });
+  if (!enabled) return res.status(403).json({ error: { message: "L'accès invité est temporairement coupé." } });
 
   const entry = await guest.getCode(code);
-  if (!entry || !entry.enabled) return res.status(401).json({ error: { message: 'Code invalide ou désactivé.' } });
+  if (!entry || !entry.enabled) return res.status(401).json({ error: { message: "Code invalide ou désactivé." } });
 
   let deviceId = guestSession.currentDeviceId(req);
   let device = deviceId ? await guest.getDevice(deviceId) : null;
@@ -69,10 +62,10 @@ async function handleLogin(req, res) {
       guest.countDevicesForCode(entry.code), guest.countDevicesGlobal(), guest.getMaxDevicesGlobal(),
     ]);
     if (usedForCode >= entry.maxDevices) {
-      return res.status(403).json({ error: { message: 'Limite d'appareils atteinte pour ce code d'invitation.' } });
+      return res.status(403).json({ error: { message: "Limite d'appareils atteinte pour ce code d'invitation." } });
     }
     if (usedGlobal >= maxGlobal) {
-      return res.status(403).json({ error: { message: 'Limite globale d'appareils invités atteinte. Réessaie plus tard.' } });
+      return res.status(403).json({ error: { message: "Limite globale d'appareils invités atteinte. Réessaie plus tard." } });
     }
     deviceId = guestSession.newDeviceId();
   }
@@ -92,11 +85,11 @@ async function handleLogout(req, res) {
 
 async function handleHeartbeat(req, res) {
   const deviceId = guestSession.currentDeviceId(req);
-  if (!deviceId) return res.status(401).json({ error: { message: 'Session invitée introuvable.' } });
+  if (!deviceId) return res.status(401).json({ error: { message: "Session invitée introuvable." } });
   const device = await guest.touchDeviceSeen(deviceId);
-  if (!device || device.revoked) return res.status(401).json({ error: { message: 'Session invitée révoquée.' } });
+  if (!device || device.revoked) return res.status(401).json({ error: { message: "Session invitée révoquée." } });
   const entry = await guest.getCode(device.code);
-  if (!entry || !entry.enabled) return res.status(401).json({ error: { message: 'Ce code d'invitation a été désactivé.' } });
+  if (!entry || !entry.enabled) return res.status(401).json({ error: { message: "Ce code d'invitation a été désactivé." } });
   const enabled = await guest.isEnabled();
   res.status(200).json({
     enabled,
@@ -108,9 +101,9 @@ async function handleHeartbeat(req, res) {
 async function handleModels(req, res) {
   const deviceId = guestSession.currentDeviceId(req);
   const device = deviceId ? await guest.getDevice(deviceId) : null;
-  if (!device || device.revoked) return res.status(401).json({ error: { message: 'Session invitée requise.' } });
+  if (!device || device.revoked) return res.status(401).json({ error: { message: "Session invitée requise." } });
   const entry = await guest.getCode(device.code);
-  if (!entry || !entry.enabled) return res.status(401).json({ error: { message: 'Ce code d'invitation a été désactivé.' } });
+  if (!entry || !entry.enabled) return res.status(401).json({ error: { message: "Ce code d'invitation a été désactivé." } });
 
   const accesses = { standard: [], pro: [] };
   for (const tierId of ['standard', 'pro']) {
@@ -119,28 +112,18 @@ async function handleModels(req, res) {
     if (!tier || !tier.base || !tier.key) continue;
     try {
       const rawList = await fetchUpstreamModels(tier);
-      /* ✅ Normalisation : chaque modèle brut est converti en objet propre
-         avec id, prix, contexte — le frontend affichera toujours des chaînes,
-         plus de [object Object]. */
       const list = rawList.map(normalizeUpstreamModel).filter(Boolean);
-      /* ✅ Filtrage robuste : on compare l'ID normalisé avec les IDs autorisés.
-         Si le champ allowedModels est vide, on garde TOUS les modèles.
-         Les modèles gratuits (prix = 0) restent toujours inclus. */
       if (entry.allowedModels && entry.allowedModels.length) {
         const allowed = entry.allowedModels.map((s) => String(s).trim().toLowerCase());
-        accesses[tierId] = list.filter((m) =>
-          m.free || allowed.includes(m.id.toLowerCase())
-        );
+        accesses[tierId] = list.filter((m) => m.free || allowed.includes(m.id.toLowerCase()));
       } else {
         accesses[tierId] = list;
       }
-    } catch { /* fournisseur indisponible : on laisse la liste vide pour ce tier */ }
+    } catch { /* fournisseur indisponible : liste vide pour ce tier */ }
   }
   res.status(200).json({ accesses, allowedModels: entry.allowedModels, allowedAccess: entry.access });
 }
 
-/* ✅ NOUVEAU : vérifie si un modèle est gratuit en se basant sur le prix
-   (au lieu du champ inexistant "free" dans l'API Inferway). */
 async function isFreeModel(tier, modelId) {
   try {
     const rawList = await fetchUpstreamModels(tier);
@@ -151,39 +134,36 @@ async function isFreeModel(tier, modelId) {
 }
 
 async function handleChat(req, res) {
-  if (req.method !== 'POST') return res.status(405).json({ error: { message: 'Méthode non autorisée.' } });
+  if (req.method !== 'POST') return res.status(405).json({ error: { message: "Méthode non autorisée." } });
 
   const enabled = await guest.isEnabled();
-  if (!enabled) return res.status(403).json({ error: { message: 'L'accès invité est temporairement coupé.' } });
+  if (!enabled) return res.status(403).json({ error: { message: "L'accès invité est temporairement coupé." } });
 
   const deviceId = guestSession.currentDeviceId(req);
   const device = deviceId ? await guest.getDevice(deviceId) : null;
-  if (!device || device.revoked) return res.status(401).json({ error: { message: 'Session invitée requise.' } });
+  if (!device || device.revoked) return res.status(401).json({ error: { message: "Session invitée requise." } });
 
   const entry = await guest.getCode(device.code);
-  if (!entry || !entry.enabled) return res.status(401).json({ error: { message: 'Ce code d'invitation a été désactivé.' } });
+  if (!entry || !entry.enabled) return res.status(401).json({ error: { message: "Ce code d'invitation a été désactivé." } });
 
   const body = getJsonBody(req);
   const tierId = body.access === 'pro' ? 'pro' : 'standard';
-  if (!entry.access[tierId]) return res.status(403).json({ error: { message: 'Cet accès n'est pas autorisé pour ton code.' } });
+  if (!entry.access[tierId]) return res.status(403).json({ error: { message: "Cet accès n'est pas autorisé pour ton code." } });
 
   const tier = tierConfig(tierId);
   if (!tier || !tier.base || !tier.key) {
-    return res.status(503).json({ error: { message: 'Cet accès n'est pas configuré côté serveur pour le moment.' } });
+    return res.status(503).json({ error: { message: "Cet accès n'est pas configuré côté serveur pour le moment." } });
   }
 
-  /* ✅ Vérification du modèle autorisé : comparaison insensible à la casse,
-     avec repli sur les modèles gratuits (prix = 0). */
   if (entry.allowedModels && entry.allowedModels.length) {
     const modelId = String(body.model || '').trim().toLowerCase();
     const allowed = entry.allowedModels.map((s) => String(s).trim().toLowerCase());
     if (!allowed.includes(modelId) && !(await isFreeModel(tier, body.model))) {
-      return res.status(403).json({ error: { message: 'Ce modèle n'est pas autorisé pour ton code d'invitation.' } });
+      return res.status(403).json({ error: { message: "Ce modèle n'est pas autorisé pour ton code d'invitation." } });
     }
   }
-
   if (entry.type === 'named' && entry.tokenQuota > 0 && (device.tokensUsedTotal || 0) >= entry.tokenQuota) {
-    return res.status(403).json({ error: { message: 'Ton quota de tokens est épuisé pour cet accès invité.' } });
+    return res.status(403).json({ error: { message: "Ton quota de tokens est épuisé pour cet accès invité." } });
   }
 
   const payload = Object.assign({}, body);
@@ -199,7 +179,7 @@ async function handleChat(req, res) {
     });
   } catch (e) {
     await guest.generatingDecr();
-    return res.status(502).json({ error: { message: 'Connexion impossible vers le fournisseur.' } });
+    return res.status(502).json({ error: { message: "Connexion impossible vers le fournisseur." } });
   }
 
   res.status(upstream.status);
@@ -255,6 +235,6 @@ module.exports = async (req, res) => {
     case 'heartbeat': return handleHeartbeat(req, res);
     case 'models': return handleModels(req, res);
     case 'chat': return handleChat(req, res);
-    default: return res.status(404).json({ error: { message: 'Route invitée inconnue.' } });
+    default: return res.status(404).json({ error: { message: "Route invitée inconnue." } });
   }
 };
