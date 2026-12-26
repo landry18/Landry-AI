@@ -56,6 +56,18 @@
   code{background:var(--panel3);padding:2px 6px;border-radius:6px;font-size:12.5px}
   .link-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
   .link-row code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+  /* ✅ NOUVEAU : styles de la modale d'édition */
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.65);display:flex;align-items:center;
+    justify-content:center;z-index:100;padding:20px}
+  .modal-card{background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:24px;max-width:520px;width:100%}
+  .modal-card h2{font-size:17px;margin:0 0 16px}
+  .modal-card label{display:grid;gap:4px;font-size:12px;color:var(--muted);margin-bottom:12px}
+  .modal-card input,.modal-card select{background:var(--panel3);border:1px solid var(--line);
+    color:var(--text);border-radius:9px;padding:8px 10px;font-size:13.5px;width:100%}
+  .modal-card .checks{margin-bottom:12px}
+  .modal-actions{display:flex;gap:10px;margin-top:18px}
+  #ec-status{color:var(--danger);font-size:13px;min-height:18px;margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -153,50 +165,49 @@
   </section>
 </div>
 
-<div id="toast"></div>
-<script src="/admin/admin.js"></script>
-<!-- ✅ Modale : Modifier un code d'invitation -->
-<div class="modal" id="edit-code-modal" hidden style="position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;z-index:100">
-  <div style="background:#1a1a22;border-radius:14px;padding:24px;max-width:520px;width:92%;color:#eee">
-    <h2 style="margin:0 0 14px;font-size:18px">Modifier le code d'invitation</h2>
+<!-- ✅ Modale : Modifier un code d'invitation (placée AVANT le script) -->
+<div class="modal" id="edit-code-modal" hidden>
+  <div class="modal-card">
+    <h2>Modifier le code d’invitation</h2>
     <input type="hidden" id="ec-original-code">
 
-    <div style="display:grid;gap:12px">
-      <label style="display:grid;gap:4px">Type
-        <select id="ec-type" style="padding:8px;border-radius:8px;background:#111;color:#eee;border:1px solid #333">
-          <option value="named">Nommé (quota perso)</option>
-          <option value="common">Code commun</option>
-        </select>
-      </label>
+    <label>Type
+      <select id="ec-type">
+        <option value="named">Nommé (quota perso)</option>
+        <option value="common">Code commun</option>
+      </select>
+    </label>
 
-      <label style="display:grid;gap:4px">Nom (si nommé)
-        <input type="text" id="ec-name" placeholder="ex. Marc" style="padding:8px;border-radius:8px;background:#111;color:#eee;border:1px solid #333">
-      </label>
+    <label>Nom (si nommé)
+      <input type="text" id="ec-name" placeholder="ex. Marc">
+    </label>
 
-      <label style="display:grid;gap:4px">Quota de tokens (0 = illimité)
-        <input type="number" id="ec-quota" min="0" value="0" style="padding:8px;border-radius:8px;background:#111;color:#eee;border:1px solid #333">
-      </label>
+    <label>Quota de tokens (0 = illimité)
+      <input type="number" id="ec-quota" min="0" value="0">
+    </label>
 
-      <label style="display:grid;gap:4px">Appareils max pour ce code
-        <input type="number" id="ec-devices" min="1" value="1" style="padding:8px;border-radius:8px;background:#111;color:#eee;border:1px solid #333">
-      </label>
+    <label>Appareils max pour ce code
+      <input type="number" id="ec-devices" min="1" value="1">
+    </label>
 
-      <label style="display:grid;gap:4px">Restreindre à ces modèles (vide = tous)
-        <input type="text" id="ec-models" placeholder="ex. qwen/qwen4-35b-a3b, claude/claude-sonnet-5" style="padding:8px;border-radius:8px;background:#111;color:#eee;border:1px solid #333">
-      </label>
+    <label>Restreindre à ces modèles (vide = tous)
+      <input type="text" id="ec-models" placeholder="ex. qwen/qwen4-35b-a3b, claude/claude-sonnet-5">
+    </label>
 
-      <label style="display:flex;gap:18px">
-        <span><input type="checkbox" id="ec-standard"> Standard</span>
-        <span><input type="checkbox" id="ec-pro"> Pro</span>
-      </label>
+    <div class="checks">
+      <label><input type="checkbox" id="ec-standard"> Standard</label>
+      <label><input type="checkbox" id="ec-pro"> Pro</label>
     </div>
 
-    <div style="display:flex;gap:10px;margin-top:18px">
-      <button class="btn small" id="ec-save">Enregistrer</button>
+    <div class="modal-actions">
+      <button class="btn primary small" id="ec-save">Enregistrer</button>
       <button class="btn small" id="ec-cancel">Annuler</button>
     </div>
-    <p id="ec-status" style="color:#e5484d;font-size:13px;min-height:18px;margin:8px 0 0"></p>
+    <p id="ec-status"></p>
   </div>
 </div>
+
+<div id="toast"></div>
+<script src="/admin/admin.js"></script>
 </body>
 </html>
