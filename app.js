@@ -1241,15 +1241,15 @@ function renderModelList() {
 /* ---------------- Mes accès API ---------------- */
 function clearAccessForm() {
   editingAccessId = null;
-  $('#access-edit-id').value = '';
-  $('#access-name-input').value = '';
-  $('#access-base-input').value = '';
-  $('#access-key-input').value = '';
-  $('#access-proxy-input').checked = false;
-  $('#access-status').textContent = '';
-  $('#access-form-title').textContent = 'Ajouter un accès';
-  $('#btn-save-access').textContent = 'Enregistrer cet accès';
-  $('#btn-cancel-access').hidden = true;
+  const el1 = $('#access-edit-id'); if (el1) el1.value = '';
+  const el2 = $('#access-name-input'); if (el2) el2.value = '';
+  const el3 = $('#access-base-input'); if (el3) el3.value = '';
+  const el4 = $('#access-key-input'); if (el4) el4.value = '';
+  const el5 = $('#access-proxy-input'); if (el5) el5.checked = false;
+  const el6 = $('#access-status'); if (el6) el6.textContent = '';
+  const el7 = $('#access-form-title'); if (el7) el7.textContent = 'Ajouter un accès';
+  const el8 = $('#btn-save-access'); if (el8) el8.textContent = 'Enregistrer cet accès';
+  const el9 = $('#btn-cancel-access'); if (el9) el9.hidden = true;
 }
 function renderAccessList() {
   const box = $('#access-list');
@@ -2109,7 +2109,6 @@ function init() {
   input.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
     if (e.ctrlKey || e.metaKey) {
-      /* Ctrl/Cmd + Entrée : insère une nouvelle ligne à la position du curseur */
       e.preventDefault();
       const start = input.selectionStart;
       const end = input.selectionEnd;
@@ -2117,7 +2116,6 @@ function init() {
       input.selectionStart = input.selectionEnd = start + 1;
       autoGrow(input);
     } else {
-      /* Entrée seule : envoie le message */
       e.preventDefault();
       sendMessage();
     }
