@@ -68,7 +68,29 @@ async function handleInvites(req, res) {
   }
   if (req.method === 'PATCH') {
     const body = getJsonBody(req);
-    const entry = await guest.setCodeEnabled(body.code, body.enabled);
+    if (!body.code) return res.status(400).json({ error: { message: 'Code manquant.' } });
+
+    /* ✅ Construction du patch : on ne met à jour que les champs fournis */
+    const patch = {};
+    if (body.type !== undefined) patch.type = body.type;
+    if (body.name !== undefined) patch.name = String(body.name).trim();
+    if (body.tokenQuota !== undefined) patch.tokenQuota = Number(body.tokenQuota) || 0;
+    if (body.maxDevices !== undefined) patch.maxDevices = Math.max(1, Number(body.maxDevices) || 1);
+    if (body.access !== undefined && typeof body.access === 'object') {
+      patch.access = {
+        standard: !!body.access.standard,
+        pro: !!body.access.pro,
+      };
+      if (!patch.access.standard && !patch.access.pro) {
+        return res.status(400).json({ error: { message: 'Choisis au moins un accès (standard ou pro).' } });
+      }
+    }
+    if (body.allowedModels !== undefined && Array.isArray(body.allowedModels)) {
+      patch.allowedModels = body.allowedModels.map((s) => String(s).trim()).filter(Boolean);
+    }
+    if (body.enabled !== undefined) patch.enabled = !!body.enabled;
+
+    const entry = await guest.updateCode(body.code, patch);
     if (!entry) return res.status(404).json({ error: { message: 'Code introuvable.' } });
     return res.status(200).json({ code: entry });
   }
