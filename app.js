@@ -11,88 +11,6 @@ const LS_ACCESS_LIST = 'landry_ai_access_list_v1';
 
 function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 9); }
 const $ = (s) => document.querySelector(s);
-/* ✅ NOTIFICATIONS : alerte quand une réponse est terminée */
-let _notifTimer = null;
-
-async function requestNotificationPermission() {
-  if (!('Notification' in window)) return false;
-  if (Notification.permission === 'granted') return true;
-  if (Notification.permission === 'denied') return false;
-  try {
-    const permission = await Notification.requestPermission();
-    return permission === 'granted';
-  } catch { return false; }
-}
-
-function notifyGenerationDone(title, body) {
-  console.log('🔔 Notification :', title);
-
-  /* Fallback 1 : titre de l'onglet (fonctionne TOUJOURS) */
-  const original = document.title;
-  document.title = '✅ ' + title;
-  if (_notifTimer) clearTimeout(_notifTimer);
-  _notifTimer = setTimeout(() => { document.title = original; }, 8000);
-
-  /* Fallback 2 : toast visuel dans l'interface */
-  const toastEl = document.querySelector('#toast');
-  if (toastEl) {
-    toastEl.textContent = '✅ ' + title;
-    toastEl.style.display = 'block';
-    setTimeout(() => { toastEl.style.display = 'none'; }, 4000);
-  }
-
-  /* Méthode principale : notification navigateur */
-  if ('Notification' in window && Notification.permission === 'granted') {
-    try {
-      new Notification(title, { body, icon: '/icon.svg', tag: 'landry-gen' });
-    } catch (e) { console.warn('Erreur notification :', e); }
-  }
-}
-
-function setupNotifications() {
-  if (!('Notification' in window) || Notification.permission !== 'default') return;
-  const banner = document.createElement('div');
-  banner.style.cssText = 'position:fixed;bottom:20px;right:20px;background:#10131c;' +
-    'border:1px solid #242938;border-radius:14px;padding:16px;z-index:200;max-width:300px;' +
-    'box-shadow:0 8px 30px rgba(0,0,0,.4);font-size:13.5px;color:#eef1fb';
-  banner.innerHTML =
-    '<p style="margin:0 0 12px">🔔 <b>Être notifié ?</b><br>' +
-    '<span style="color:#8a90a8;font-size:12.5px">Alerte quand une réponse est terminée.</span></p>' +
-    '<div style="display:flex;gap:8px">' +
-    '<button id="btn-notif-yes" style="flex:1;padding:8px;border-radius:8px;background:#6c8cff;border:none;color:#06070c;cursor:pointer;font-weight:600">Activer</button>' +
-    '<button id="btn-notif-no" style="flex:1;padding:8px;border-radius:8px;background:#151826;border:1px solid #242938;color:#eef1fb;cursor:pointer">Plus tard</button>' +
-    '</div>';
-  document.body.appendChild(banner);
-  document.getElementById('btn-notif-yes').addEventListener('click', async () => {
-    const granted = await requestNotificationPermission();
-    if (granted) {
-      new Notification('Landry AI', { body: 'Notifications activées !' });
-    }
-    banner.remove();
-  });
-  document.getElementById('btn-notif-no').addEventListener('click', () => banner.remove());
-}
-
-/* ✅ NOUVEAU : notifications navigateur quand la page est en arrière-plan */
-async function requestNotificationPermission() {
-  if (!('Notification' in window)) return false;
-  if (Notification.permission === 'granted') return true;
-  if (Notification.permission === 'denied') return false;
-  const permission = await Notification.requestPermission();
-  return permission === 'granted';
-}
-function notifyGenerationDone(title, body) {
-  /* On ne notifie que si l'onglet n'est pas visible */
-  if (document.hidden && Notification.permission === 'granted') {
-    new Notification(title, {
-      body: body,
-      icon: '/icon.svg',
-      badge: '/icon.svg',
-      tag: 'landry-ai-generation', /* évite les doublons */
-      requireInteraction: false,
-    });
-  }
-}
 const esc = (s) => String(s == null ? '' : s)
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -187,15 +105,19 @@ function fmtCtx(v) {
   if (n >= 1e3) return Math.round(n / 1e3) + 'K';
   return String(n);
 }
-/* ✅ CORRECTION 1 : normalizeModel gère désormais les objets imbriqués
-   (m.model.id, m.name, m.display_name) et lit effective_pricing (prix réel
-   après réduction) avant pricing. Plus jamais de [object Object]. */
 function normalizeModel(m) {
   if (!m || typeof m !== 'object') return null;
+  /* Certaines réponses imbriquent le modèle sous m.model, ou utilisent name/display_name
+     au lieu de id selon le fournisseur : on reste tolérant plutôt que de tout rejeter. */
   const raw = (m.model && typeof m.model === 'object') ? m.model : m;
-  let id = raw.id ?? raw.name ?? raw.display_name ?? raw.model;
-  if (id && typeof id === 'object') id = id.id ?? id.name ?? id.display_name;
-  if (!id || typeof id !== 'string') return null;
+  let idRaw = raw.id ?? raw.name ?? raw.display_name ?? raw.model;
+  if (idRaw && typeof idRaw === 'object') idRaw = idRaw.id ?? idRaw.name ?? idRaw.display_name;
+  if (!idRaw || typeof idRaw !== 'string') return null;
+  const id = idRaw;
+  /* Format confirmé pour inferway.ai : m.pricing.input / m.pricing.output (nombres, $ par
+     million de tokens). effective_pricing (prix réel après remise) prime sur pricing quand
+     il est présent. On garde les autres noms en repli pour rester compatible si tu changes
+     un jour de fournisseur. */
   const pricing = (raw.pricing && typeof raw.pricing === 'object') ? raw.pricing : {};
   const eff = (raw.effective_pricing && typeof raw.effective_pricing === 'object') ? raw.effective_pricing : {};
   const priceIn = pickNum(eff, ['input'])
@@ -217,6 +139,10 @@ function normalizeModel(m) {
   else if (caps) reasoning = caps.some((x) => /reason/i.test(x));
   const ctxRaw = raw.context_length ?? raw.context_window ?? raw.max_context_tokens
     ?? raw.max_context ?? raw.ctx ?? raw.context;
+  /* inferway.ai ne renvoie ni champ "free" ni quota dans /models (vérifié sur un modèle
+     payant et un modèle bon marché) : le prix réel (priceIn/priceOut) est la seule info
+     fiable, affichée telle quelle. "free" ne reste vrai que dans le cas, rare, d'un prix
+     effectivement à 0 — ce n'est pas une catégorie à part, juste ce que vaut ce prix. */
   return {
     id,
     family: (typeof raw.owned_by === 'string' && raw.owned_by) || (id.includes('/') ? id.split('/')[0] : ''),
@@ -236,7 +162,7 @@ function extractContent(content) {
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_FILES = 6;
 const MAX_TEXT_BYTES = 400 * 1024;
-const IMG_MAX_SIDE = 1024;
+const IMG_MAX_SIDE = 1400;
 
 const TEXT_EXT_RE = /\.(txt|md|markdown|csv|tsv|json|jsonl|xml|ya?ml|ini|env|log|js|mjs|cjs|jsx|ts|tsx|html?|css|scss|sass|py|rb|php|go|rs|java|kt|c|h|cpp|hpp|cs|swift|sql|sh|bash|zsh|ps1|vue|svelte|toml)$/i;
 
@@ -274,7 +200,7 @@ function compressImage(dataUrl) {
       const ctx = c.getContext('2d');
       if (!ctx) return resolve(dataUrl);
       ctx.drawImage(img, 0, 0, c.width, c.height);
-      try { resolve(c.toDataURL('image/jpeg', 0.7)); } catch { resolve(dataUrl); }
+      try { resolve(c.toDataURL('image/jpeg', 0.82)); } catch { resolve(dataUrl); }
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
@@ -822,7 +748,6 @@ function renderModelButton() {
   const badge = $('#model-btn-badge');
   const meta = modelMeta(id, prov);
   const dot = document.querySelector('#model-btn .dot-sep');
-  /* ✅ CORRECTION 3 : le badge de prix s'affiche aussi en mode invité */
   if (id && isFree(id, prov)) {
     badge.textContent = 'gratuit'; badge.className = 'model-badge free';
     badge.style.display = ''; if (dot) dot.style.display = '';
@@ -981,6 +906,10 @@ async function fetchGuestModels() {
   const accesses = data.accesses || {};
   for (const access of ['standard', 'pro']) {
     const items = Array.isArray(accesses[access]) ? accesses[access] : [];
+    /* Le backend renvoie des objets modèle complets (prix, contexte, quota…) et pas
+       seulement des id, pour que les mêmes badges « gratuit · quota X/jour » s’affichent
+       aussi en mode invité. On reste tolérant si une version du backend ne renvoie
+       que des chaînes id (ancien format). */
     modelsByProvider[access] = items
       .map((it) => (typeof it === 'string' ? normalizeModel({ id: it }) : normalizeModel(it)))
       .filter(Boolean);
@@ -1199,8 +1128,6 @@ function renderModelList() {
     const tags = [m.family, m.ctx ? 'contexte ' + m.ctx : '',
       m.vision === true ? 'vision' : '', m.reasoning === true ? 'raisonnement' : '']
       .filter(Boolean).join(' · ');
-    /* ✅ CORRECTION 2 : les prix s'affichent aussi en mode invité,
-       et « solde requis » n'apparaît que si aucun prix n'est fourni. */
     const price = m.free
       ? '<span class="badge free">gratuit</span>'
       : (m.priceIn != null && m.priceOut != null
@@ -1241,34 +1168,15 @@ function renderModelList() {
 /* ---------------- Mes accès API ---------------- */
 function clearAccessForm() {
   editingAccessId = null;
-  
-  /* Vérifie chaque élément avant de l'utiliser pour éviter l'erreur null */
-  const editId = document.querySelector('#access-edit-id');
-  if (editId) editId.value = '';
-  
-  const nameInput = document.querySelector('#access-name-input');
-  if (nameInput) nameInput.value = '';
-  
-  const baseInput = document.querySelector('#access-base-input');
-  if (baseInput) baseInput.value = '';
-  
-  const keyInput = document.querySelector('#access-key-input');
-  if (keyInput) keyInput.value = '';
-  
-  const proxyInput = document.querySelector('#access-proxy-input');
-  if (proxyInput) proxyInput.checked = false;
-  
-  const status = document.querySelector('#access-status');
-  if (status) status.textContent = '';
-  
-  const title = document.querySelector('#access-form-title');
-  if (title) title.textContent = 'Ajouter un accès';
-  
-  const saveBtn = document.querySelector('#btn-save-access');
-  if (saveBtn) saveBtn.textContent = 'Enregistrer cet accès';
-  
-  const cancelBtn = document.querySelector('#btn-cancel-access');
-  if (cancelBtn) cancelBtn.hidden = true;
+  $('#access-edit-id').value = '';
+  $('#access-name-input').value = '';
+  $('#access-base-input').value = '';
+  $('#access-key-input').value = '';
+  $('#access-proxy-input').checked = false;
+  $('#access-status').textContent = '';
+  $('#access-form-title').textContent = 'Ajouter un accès';
+  $('#btn-save-access').textContent = 'Enregistrer cet accès';
+  $('#btn-cancel-access').hidden = true;
 }
 function renderAccessList() {
   const box = $('#access-list');
@@ -1457,10 +1365,16 @@ function buildContinuationPayload(conv, assistant) {
   const idx = conv.messages.indexOf(assistant);
   const payload = buildPayload({ ...conv, messages: conv.messages.slice(0, idx === -1 ? conv.messages.length : idx) });
   if (assistant.content) {
+    /* Du texte de réponse a déjà été produit : on le renvoie tel quel et on demande
+       la suite exacte. */
     payload.messages.push({ role: 'assistant', content: assistant.content });
     payload.messages.push({ role: 'user', content: 'Continue très exactement à partir d’où tu t’es arrêté ci-dessus, ' +
       'sans rien répéter de ce qui précède et sans le signaler, comme si tu n’avais jamais été interrompu.' });
   } else if (assistant.reasoning) {
+    /* La coupure est survenue PENDANT la réflexion, avant toute réponse : on ne peut pas
+       reprendre un flux de raisonnement déjà émis tel quel (l’API ne le relit pas comme de
+       l’historique), donc on le redonne comme contexte et on demande de reprendre ce
+       raisonnement précis plutôt que d’en repartir un nouveau de zéro. */
     payload.messages.push({ role: 'user', content: 'Ta réflexion sur ma question précédente a été interrompue ' +
       'avant toute réponse. Voici exactement où tu en étais :\n\n' + assistant.reasoning +
       '\n\nReprends et termine cette réflexion à partir de ce point précis (ne la recommence pas depuis le ' +
@@ -1477,6 +1391,9 @@ async function runGenerate(conv, assistant, info, key, prov, payload) {
       assistant.content = assistant.content || '_(génération arrêtée)_';
       assistant.incomplete = false;
     } else if (assistant.content || assistant.reasoning) {
+      /* Coupure réseau/API en cours de route — que ce soit pendant la réflexion ou pendant
+         la réponse — : on garde ce qui a déjà été produit et on proposera de CONTINUER
+         (pas de repartir de zéro) au prochain clic sur « Réessayer ». */
       assistant.incomplete = true;
       saveConversations(); renderMessages();
       showError((e.message || 'Erreur inconnue pendant la génération.') +
@@ -1562,7 +1479,6 @@ function normUsage(u) {
 function finishStreaming() {
   streaming = false; abortCtrl = null;
   $('#btn-send').hidden = false; $('#btn-stop').hidden = true;
-  notifyGenerationDone('Réponse terminée', 'La génération dans le chat principal est prête.');
 }
 
 function sendMessage() {
@@ -1581,13 +1497,8 @@ function sendMessage() {
   conv.updatedAt = Date.now();
   input.value = ''; autoGrow(input);
   clearAttachment();
-  /* ✅ Rendu léger + génération immédiate : on évite renderAll() complet
-     et on repousse la sauvegarde lourde (base64) après l'envoi. */
-  renderMessages();
-  renderModelButton();
-  renderConvList();
+  saveConversations(); renderAll();
   generate();
-  setTimeout(() => saveConversations(), 0); /* sauvegarde sans bloquer l'envoi */
 }
 function clearAttachment() {
   attachedFiles.length = 0;
@@ -1685,7 +1596,7 @@ function sideContextMessages(conv) {
       const atts = attachmentsOf(m);
       messages.push({ role: 'user',
         content: atts.length ? messageParts(m, atts, 'Décris ces pièces jointes.') : (m.content || '') });
-    } else if (m.role === 'assistant' && m.content) {
+    } else if (m.content && m.role === 'assistant') {
       messages.push({ role: m.role, content: m.content });
     }
   }
@@ -1810,7 +1721,6 @@ async function generateSide() {
 function finishSideStreaming() {
   sideStreaming = false; sideAbortCtrl = null;
   $('#side-send').hidden = false; $('#side-stop').hidden = true;
-  notifyGenerationDone('Chat latéral terminé', 'La réponse du chat latéral est prête.');
 }
 function sendSideMessage() {
   if (sideStreaming) return;
@@ -1914,35 +1824,7 @@ function autoGrow(el) {
 
 /* ---------------- Événements ---------------- */
 function init() {
-  if (!conversations.length) { 
-	setupNotifications();  
-      /* ✅ NOUVEAU : bouton explicite pour demander la permission de notification.
-     Les navigateurs exigent un clic utilisateur pour afficher la popup,
-     la demande automatique au chargement est souvent bloquée. */
-  if ('Notification' in window && Notification.permission === 'default') {
-    const banner = document.createElement('div');
-    banner.id = 'notif-banner';
-    banner.style.cssText = 'position:fixed;bottom:20px;right:20px;background:var(--panel,#10131c);' +
-      'border:1px solid var(--line,#242938);border-radius:14px;padding:16px;z-index:200;' +
-      'max-width:300px;box-shadow:0 8px 30px rgba(0,0,0,.4);font-size:13.5px';
-    banner.innerHTML =
-      '<p style="margin:0 0 12px;line-height:1.4">🔔 <strong>Être notifié ?</strong><br>' +
-      '<span style="color:var(--muted,#8a90a8);font-size:12.5px">Reçois une alerte quand une réponse est terminée, même si l’onglet est en arrière-plan.</span></p>' +
-      '<div style="display:flex;gap:8px">' +
-      '<button id="btn-notif-yes" class="btn primary small" style="flex:1">Activer</button>' +
-      '<button id="btn-notif-no" class="btn small" style="flex:1">Plus tard</button>' +
-      '</div>';
-    document.body.appendChild(banner);
-
-    document.getElementById('btn-notif-yes').addEventListener('click', async () => {
-      const granted = await requestNotificationPermission();
-      toast(granted ? '✅ Notifications activées.' : 'Notifications non autorisées.');
-      banner.remove();
-    });
-    document.getElementById('btn-notif-no').addEventListener('click', () => {
-      banner.remove();
-    });
-  }
+  if (!conversations.length) {
     const conv = { id: uid(), title: 'Nouvelle conversation', provider: activeProvider,
       model: defaultModelFor(activeProvider), system: '',
       temperature: 0.7, maxTokens: '', reasoningEffort: 'high', messages: [],
@@ -2127,20 +2009,18 @@ function init() {
   $('#btn-send').addEventListener('click', sendMessage);
   $('#btn-stop').addEventListener('click', () => { if (abortCtrl) abortCtrl.abort(); });
 
-    /* Chat principal : Entrée = envoyer, Ctrl/Cmd + Entrée = nouvelle ligne */
+  /* Chat principal : Entrée = envoyer, Ctrl/Cmd + Entrée = nouvelle ligne */
   const input = $('#input');
   input.addEventListener('input', () => autoGrow(input));
   input.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
+    e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
-      e.preventDefault();
-      const start = input.selectionStart;
-      const end = input.selectionEnd;
+      const start = input.selectionStart, end = input.selectionEnd;
       input.value = input.value.slice(0, start) + '\n' + input.value.slice(end);
       input.selectionStart = input.selectionEnd = start + 1;
       autoGrow(input);
     } else {
-      e.preventDefault();
       sendMessage();
     }
   });
@@ -2178,17 +2058,13 @@ function init() {
   sideInput.addEventListener('input', () => autoGrow(sideInput));
   sideInput.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter') return;
+    e.preventDefault();
     if (e.ctrlKey || e.metaKey) {
-      /* Ctrl/Cmd + Entrée : insère une nouvelle ligne */
-      e.preventDefault();
-      const start = sideInput.selectionStart;
-      const end = sideInput.selectionEnd;
+      const start = sideInput.selectionStart, end = sideInput.selectionEnd;
       sideInput.value = sideInput.value.slice(0, start) + '\n' + sideInput.value.slice(end);
       sideInput.selectionStart = sideInput.selectionEnd = start + 1;
       autoGrow(sideInput);
     } else {
-      /* Entrée seule : envoie le message */
-      e.preventDefault();
       sendSideMessage();
     }
   });
@@ -2253,7 +2129,8 @@ function init() {
       showGuestLogin('');
       closeSidebarMobile();
     });
-    /* Lien d’invitation du type /invite?code=XXXX : connexion automatique. */
+    /* Lien d’invitation du type /invite?code=XXXX : connexion automatique, sans
+       que la personne ait à retaper le code à la main. */
     const urlCode = new URLSearchParams(window.location.search).get('code');
     if (urlCode) {
       history.replaceState(null, '', window.location.pathname);
